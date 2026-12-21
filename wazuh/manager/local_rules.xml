@@ -1,0 +1,144 @@
+<!-- ============================================================
+     Bibliothèque de règles - Plateforme de supervision cloud (labo)
+     Règles intégrées utilisées (documentées dans docs/regles.md) :
+       5712/5763 brute force SSH, 5902 création d'utilisateur, 5402 sudo root
+     ============================================================ -->
+
+<group name="local,linux,">
+
+  <!-- R2 : connexion SSH réussie après plusieurs échecs depuis la même IP -->
+  <rule id="100001" level="12" timeframe="300">
+    <if_sid>5715</if_sid>
+    <if_matched_sid>5716</if_matched_sid>
+    <same_srcip />
+    <description>SSH : connexion réussie après des échecs depuis $(srcip) (compte probablement compromis)</description>
+    <mitre><id>T1078</id></mitre>
+    <group>authentication_success,soc_lab,</group>
+  </rule>
+
+  <!-- R5 : modification de fichiers de comptes / privilèges -->
+  <rule id="100002" level="10">
+    <if_sid>550,554</if_sid>
+    <field name="file" type="pcre2">^/etc/(passwd|shadow|group|sudoers)</field>
+    <description>FIM : fichier de comptes ou de privilèges modifié ($(file))</description>
+    <mitre><id>T1098</id></mitre>
+    <group>soc_lab,</group>
+  </rule>
+
+  <!-- R6 : clé SSH ajoutée (persistance) -->
+  <rule id="100003" level="12">
+    <if_sid>550,554</if_sid>
+    <field name="file" type="pcre2">authorized_keys$</field>
+    <description>FIM : authorized_keys modifié ($(file)) - persistance SSH possible</description>
+    <mitre><id>T1098.004</id></mitre>
+    <group>soc_lab,</group>
+  </rule>
+
+  <!-- R7 : persistance par tâche planifiée -->
+  <rule id="100004" level="10">
+    <if_sid>550,554</if_sid>
+    <field name="file" type="pcre2">^(/etc/cron\.d|/var/spool/cron)</field>
+    <description>FIM : tâche cron ajoutée ou modifiée ($(file))</description>
+    <mitre><id>T1053.003</id></mitre>
+    <group>soc_lab,</group>
+  </rule>
+
+  <!-- R8 : effacement de auth.log -->
+  <rule id="100005" level="12">
+    <if_sid>530</if_sid>
+    <match type="pcre2">'authlog_size':\s*(0|missing|.*No such file)\s*$</match>
+    <description>Journal auth.log vidé ou supprimé (effacement de traces)</description>
+    <mitre><id>T1070.002</id></mitre>
+    <group>soc_lab,</group>
+  </rule>
+
+  <!-- R9 : processus de minage de cryptomonnaie -->
+  <rule id="100006" level="12">
+    <if_sid>530</if_sid>
+    <match type="pcre2">'miner_check':\s*\S+</match>
+    <description>Processus de minage de cryptomonnaie détecté</description>
+    <mitre><id>T1496</id></mitre>
+    <group>soc_lab,</group>
+  </rule>
+
+</group>
+
+<group name="local,minio,cloud_storage,">
+
+  <!-- Base : tout événement d'audit du stockage objet -->
+  <rule id="100100" level="0">
+    <decoded_as>json</decoded_as>
+    <field name="source">^minio-audit$</field>
+    <description>Audit stockage objet : $(api.name)</description>
+  </rule>
+
+  <!-- Échec d'authentification unitaire -->
+  <rule id="100101" level="3">
+    <if_sid>100100</if_sid>
+    <field name="api.statusCode">^403$</field>
+    <description>Stockage objet : accès refusé pour $(accessKey) depuis $(remotehost)</description>
+  </rule>
+
+  <!-- R10 : rafale d'échecs d'authentification -->
+  <rule id="100110" level="10" frequency="8" timeframe="60">
+    <if_matched_sid>100101</if_matched_sid>
+    <same_field>remotehost</same_field>
+    <description>Stockage objet : nombreux accès refusés depuis $(remotehost) (force brute de clés)</description>
+    <mitre><id>T1110</id></mitre>
+    <group>soc_lab,</group>
+  </rule>
+
+  <!-- R11 : politique de bucket modifiée (bucket rendu public) -->
+  <rule id="100111" level="10">
+    <if_sid>100100</if_sid>
+    <field name="api.name">^PutBucketPolicy$</field>
+    <description>Stockage objet : politique du bucket $(api.bucket) modifiée (exposition publique possible)</description>
+    <mitre><id>T1530</id></mitre>
+    <group>soc_lab,</group>
+  </rule>
+
+  <!-- Téléchargement unitaire réussi -->
+  <rule id="100102" level="2">
+    <if_sid>100100</if_sid>
+    <field name="api.name">^GetObject$</field>
+    <field name="api.statusCode">^200$</field>
+    <description>Stockage objet : téléchargement de $(api.bucket)/$(api.object)</description>
+  </rule>
+
+  <!-- R12 : téléchargement massif (exfiltration) -> déclenche la désactivation de la clé -->
+  <rule id="100112" level="12" frequency="20" timeframe="60">
+    <if_matched_sid>100102</if_matched_sid>
+    <same_field>accessKey</same_field>
+    <description>Stockage objet : téléchargement massif par $(accessKey) (exfiltration probable)</description>
+    <mitre><id>T1530</id><id>T1567</id></mitre>
+    <group>soc_lab,exfiltration,</group>
+  </rule>
+
+  <!-- R13 : nouvel utilisateur ou nouvelle clé d'accès -->
+  <rule id="100113" level="8">
+    <if_sid>100100</if_sid>
+    <field name="api.name" type="pcre2">^(AddUser|AddServiceAccount)$</field>
+    <description>Stockage objet : création d'un compte ou d'une clé d'accès par $(accessKey)</description>
+    <mitre><id>T1136.003</id><id>T1098.001</id></mitre>
+    <group>soc_lab,</group>
+  </rule>
+
+  <!-- R14 : attachement de politique (élévation de privilèges) -->
+  <rule id="100114" level="10">
+    <if_sid>100100</if_sid>
+    <field name="api.name" type="pcre2">(AttachDetachPolicy|SetPolicy|AttachPolicy)</field>
+    <description>Stockage objet : politique attachée à un compte par $(accessKey) (élévation de privilèges possible)</description>
+    <mitre><id>T1098.003</id></mitre>
+    <group>soc_lab,</group>
+  </rule>
+
+  <!-- R15 : suppression de bucket -->
+  <rule id="100115" level="10">
+    <if_sid>100100</if_sid>
+    <field name="api.name">^DeleteBucket$</field>
+    <description>Stockage objet : bucket $(api.bucket) supprimé par $(accessKey)</description>
+    <mitre><id>T1485</id></mitre>
+    <group>soc_lab,</group>
+  </rule>
+
+</group>

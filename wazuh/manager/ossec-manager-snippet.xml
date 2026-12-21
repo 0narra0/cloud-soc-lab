@@ -1,0 +1,34 @@
+<!-- À COLLER dans wazuh-docker/single-node/config/wazuh_cluster/wazuh_manager.conf,
+     à l'intérieur de <ossec_config>, AVANT le premier "docker compose up" de Wazuh.
+     Remplacer TOKEN et CHAT_ID par ceux de votre bot Telegram. -->
+
+  <!-- Notifications Telegram pour toute alerte de niveau >= 10 -->
+  <integration>
+    <name>custom-telegram</name>
+    <hook_url>https://api.telegram.org/botTOKEN/sendMessage</hook_url>
+    <api_key>CHAT_ID</api_key>
+    <level>10</level>
+    <alert_format>json</alert_format>
+  </integration>
+
+  <!-- Commande de réponse personnalisée (script présent sur les agents) -->
+  <command>
+    <name>disable-minio-user</name>
+    <executable>disable-minio-user.py</executable>
+    <timeout_allowed>no</timeout_allowed>
+  </command>
+
+  <!-- Playbook 1 : brute force SSH -> blocage de l'IP pendant 10 minutes -->
+  <active-response>
+    <command>firewall-drop</command>
+    <location>local</location>
+    <rules_id>5712,5763,100001</rules_id>
+    <timeout>600</timeout>
+  </active-response>
+
+  <!-- Playbook 2 : exfiltration depuis le stockage objet -> désactivation de la clé -->
+  <active-response>
+    <command>disable-minio-user</command>
+    <location>local</location>
+    <rules_id>100112</rules_id>
+  </active-response>

@@ -1,0 +1,33 @@
+#!/var/ossec/framework/python/bin/python3
+"""Intégration Wazuh -> Telegram.
+Arguments passés par Wazuh : 1 = fichier d'alerte, 2 = api_key (chat_id), 3 = hook_url."""
+import json
+import sys
+import urllib.parse
+import urllib.request
+
+
+def main():
+    alert_file, chat_id, hook_url = sys.argv[1], sys.argv[2], sys.argv[3]
+    with open(alert_file) as f:
+        alert = json.load(f)
+
+    rule = alert.get("rule", {})
+    agent = alert.get("agent", {}).get("name", "manager")
+    mitre = ", ".join(rule.get("mitre", {}).get("id", [])) or "-"
+    srcip = alert.get("data", {}).get("srcip") or alert.get("data", {}).get("remotehost") or "-"
+
+    text = (
+        f"🚨 Alerte SOC (niveau {rule.get('level')})\n"
+        f"Règle {rule.get('id')} : {rule.get('description')}\n"
+        f"Machine : {agent}\n"
+        f"Source : {srcip}\n"
+        f"MITRE ATT&CK : {mitre}\n"
+        f"Heure : {alert.get('timestamp')}"
+    )
+    data = urllib.parse.urlencode({"chat_id": chat_id, "text": text}).encode()
+    urllib.request.urlopen(urllib.request.Request(hook_url, data=data), timeout=10)
+
+
+if __name__ == "__main__":
+    main()

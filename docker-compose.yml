@@ -1,0 +1,86 @@
+# Cloud privé simulé : cibles + stockage objet + collecteur d'audit + poste d'attaque (labo)
+# Wazuh tourne à part (dépôt officiel wazuh-docker, single-node) : voir README.md
+# Ce fichier rejoint le réseau Docker de Wazuh pour que les agents puissent s'enregistrer.
+
+name: cloud-soc-lab
+
+x-target: &target
+  build:
+    context: ./targets
+    args:
+      WAZUH_VERSION: ${WAZUH_VERSION:-4.12.0}
+  cap_add:
+    - NET_ADMIN          # nécessaire pour iptables (Active Response firewall-drop)
+  restart: unless-stopped
+  networks: [lab, wazuh]
+
+services:
+  web-server:
+    <<: *target
+    container_name: web-server
+    hostname: web-server
+    environment:
+      WAZUH_MANAGER: wazuh.manager
+      AGENT_NAME: web-server
+      LAB_USER_PASSWORD: ${LAB_USER_PASSWORD:-Labo2026!}
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-ChangeMe2026!}
+    volumes:
+      - minio-audit:/var/log/minio      # lit le journal d'audit MinIO
+    ports:
+      - "2222:22"
+
+  app-server:
+    <<: *target
+    container_name: app-server
+    hostname: app-server
+    environment:
+      WAZUH_MANAGER: wazuh.manager
+      AGENT_NAME: app-server
+      LAB_USER_PASSWORD: ${LAB_USER_PASSWORD:-Labo2026!}
+
+  minio:
+    image: cgr.dev/chainguard/minio:latest
+    container_name: minio
+    user: root
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-ChangeMe2026!}
+      # Équivalent de CloudTrail : chaque appel API part vers le collecteur
+      MINIO_AUDIT_WEBHOOK_ENABLE_collector: "on"
+      MINIO_AUDIT_WEBHOOK_ENDPOINT_collector: "http://audit-collector:8080/"
+    volumes:
+      - minio-data:/data
+    ports:
+      - "9000:9000"   # API S3
+      - "9001:9001"   # console web
+    depends_on: [audit-collector]
+    restart: unless-stopped
+    networks: [lab]
+
+  audit-collector:
+    build: ./audit-collector
+    container_name: audit-collector
+    volumes:
+      - minio-audit:/logs
+    restart: unless-stopped
+    networks: [lab]
+
+  attacker:
+    build: ./attacker
+    container_name: attacker
+    hostname: attacker
+    command: sleep infinity
+    networks: [lab]
+
+volumes:
+  minio-data:
+  minio-audit:
+
+networks:
+  lab:
+    name: cloud-lab
+  wazuh:
+    external: true
+    name: ${WAZUH_NETWORK:-single-node_default}
