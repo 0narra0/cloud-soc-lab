@@ -26,7 +26,7 @@ def main():
         f"Heure : {alert.get('timestamp')}"
     )
     data = urllib.parse.urlencode({"chat_id": chat_id, "text": text}).encode()
-    urllib.request.urlopen(urllib.request.Request(hook_url, data=data), timeout=10)
+    urllib.request.urlopen(urllib.request.Request(hook_url, data=data), timeout=10, context=__import__("ssl")._create_unverified_context())
 
 
 if __name__ == "__main__":
