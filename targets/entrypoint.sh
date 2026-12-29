@@ -2,7 +2,7 @@
 set -e
 
 # Mot de passe de l'utilisateur de labo
-echo "labuser:${LAB_USER_PASSWORD:-Labo2026!}" | chpasswd
+echo "labuser:${LAB_USER_PASSWORD:?LAB_USER_PASSWORD manquant}" | chpasswd
 
 # Journaux système (auth.log) puis services
 rsyslogd

@@ -19,7 +19,7 @@ Noter l'heure de chaque action pour calculer le délai de détection (heure de l
 | S10 | Force brute de clés S3 | `mc alias set bad http://minio:9000 alice mauvais` puis 10 × `mc ls bad` | R10 |
 | S11 | Bucket rendu public | `mc anonymous set download lab/donnees-clients` | R11 |
 | S12 | Exfiltration | Avec le compte `alice` : `mc cp --recursive alice/donnees-clients /tmp/vol/` (30 objets) | R12, désactivation d'`alice` |
-| S13 | Création de clé d'accès | `mc admin user add lab mallory 'Mallory2026!'` | R13 |
+| S13 | Création de clé d'accès | `mc admin user add lab mallory '<mot_de_passe>'` | R13 |
 | S14 | Escalade IAM | `mc admin policy attach lab consoleAdmin --user mallory` | R14 |
 | S15 | Destruction | `mc rb --force lab/test-a-supprimer` (bucket créé pour l'occasion) | R15 |
 

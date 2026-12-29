@@ -22,9 +22,9 @@ services:
     environment:
       WAZUH_MANAGER: wazuh.manager
       AGENT_NAME: web-server
-      LAB_USER_PASSWORD: ${LAB_USER_PASSWORD:-Labo2026!}
-      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}
-      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-ChangeMe2026!}
+      LAB_USER_PASSWORD: ${LAB_USER_PASSWORD:?a definir dans .env}
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?a definir dans .env}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?a definir dans .env}
     volumes:
       - minio-audit:/var/log/minio      # lit le journal d'audit MinIO
     ports:
@@ -37,7 +37,7 @@ services:
     environment:
       WAZUH_MANAGER: wazuh.manager
       AGENT_NAME: app-server
-      LAB_USER_PASSWORD: ${LAB_USER_PASSWORD:-Labo2026!}
+      LAB_USER_PASSWORD: ${LAB_USER_PASSWORD:?a definir dans .env}
 
   minio:
     image: cgr.dev/chainguard/minio:latest
@@ -45,8 +45,8 @@ services:
     user: root
     command: server /data --console-address ":9001"
     environment:
-      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}
-      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-ChangeMe2026!}
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?a definir dans .env}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?a definir dans .env}
       # Équivalent de CloudTrail : chaque appel API part vers le collecteur
       MINIO_AUDIT_WEBHOOK_ENABLE_collector: "on"
       MINIO_AUDIT_WEBHOOK_ENDPOINT_collector: "http://audit-collector:8080/"
